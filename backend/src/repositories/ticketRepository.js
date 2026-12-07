@@ -10,6 +10,8 @@ module.exports = {
   },
 
   findById: (id) => Ticket.findById(id),
+  // ¿Asistió? = tiene una entrada de ese evento que fue validada en el acceso (USED)
+  hasAttended: async (eventId, userId) => Boolean(await Ticket.exists({ event: eventId, user: userId, status: 'USED' })),
   findByIdPopulated: (id) => Ticket.findById(id)
     .populate({ path: 'event', select: EVENT_FIELDS })
     .populate({ path: 'user', select: 'name email' }),

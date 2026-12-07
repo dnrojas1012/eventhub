@@ -1,4 +1,5 @@
-// Modelo de evento
+// Modelo de evento (RF-04). Campos mínimos del enunciado: nombre, descripción, categoría, imagen,
+// ubicación, fecha y hora, capacidad máxima, espacios disponibles, precio, estado y organizador.
 const mongoose = require('mongoose');
 
 const EVENT_STATUS = ['DRAFT', 'PUBLISHED', 'CANCELLED'];
@@ -17,7 +18,7 @@ const eventSchema = new mongoose.Schema(
     startDate: { type: Date, required: true },
     endDate: { type: Date, required: true },
     capacity: { type: Number, required: true, min: 1, max: 100000 },
-    // Se descuenta con cada reservación
+    // Se descuenta con cada reservación (Etapa 5) usando una operación atómica
     availableSpots: { type: Number, required: true, min: 0 },
     price: { type: Number, required: true, min: 0, default: 0 }, // 0 = gratuito
     status: { type: String, enum: EVENT_STATUS, default: 'DRAFT' },
@@ -26,6 +27,9 @@ const eventSchema = new mongoose.Schema(
     publishedAt: Date,
     cancelledAt: Date,
     cancelReason: { type: String, trim: true, maxlength: 300 },
+    // Promedio de calificaciones (Etapa 7). Se recalcula con aggregate cada vez que cambia una reseña
+    ratingAvg: { type: Number, default: 0, min: 0, max: 5 },
+    ratingCount: { type: Number, default: 0, min: 0 },
   },
   {
     timestamps: true,
