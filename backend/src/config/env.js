@@ -1,4 +1,4 @@
-// Lee y valiad las variables de entorno al arrancar
+// Lee y valdia las variables de entorno al arrancar
 require('dotenv').config({ quiet: true });
 const { z } = require('zod');
 
@@ -6,24 +6,30 @@ const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(4000),
   MONGODB_URI: z.string().min(1, 'MONGODB_URI es obligatoria'),
-  // Origenes (URLs del frontend) que pueden llamar a la API, separados por coma
+  // Orígenes (URLs del frontend) que pueden llamar a la API, separados por coma
   CORS_ORIGINS: z.string().default('http://localhost:3000'),
 
-  // --- Autenticacion
+  // --- Autenticacion (Etapa 3) ---
   JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET debe tener al menos 32 caracteres'),
   JWT_ACCESS_EXPIRES: z.string().default('15m'),
   REFRESH_TOKEN_DAYS: z.coerce.number().int().positive().default(7),
-  // URL del frontend (para los enlaces de los correos) y URL publica de esta API
+  // URL del frontend (para los enlaces de los correos) y URL pública de esta API (para Google)
   FRONTEND_URL: z.string().url().default('http://localhost:3000'),
   API_PUBLIC_URL: z.string().url().default('http://localhost:4000'),
 
   // --- Correo ---
-  // console = solo muestra el correo en la terminal; ses = lo envia de verdad con Amazon SES
+  // console = solo muestra el correo en la terminal; ses = lo envía de verdad con Amazon SES
   MAIL_PROVIDER: z.enum(['console', 'ses']).default('console'),
   MAIL_FROM: z.string().optional(),
   AWS_REGION: z.string().default('us-east-2'),
 
-  // --- Google OAuth 2.0 ---
+  // --- Almacenamiento (Etapa 4): bucket S3 privado para imágenes de eventos ---
+  // Si falta, subir imágenes responde 503 (el resto de la API funciona igual)
+  S3_BUCKET: z.string().optional(),
+  // Cuánto dura un enlace firmado para ver una imagen (segundos)
+  SIGNED_URL_SECONDS: z.coerce.number().int().positive().default(3600),
+
+  // --- Google OAuth 2.0
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
 });
