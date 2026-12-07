@@ -1,4 +1,4 @@
-// Lee y valida las variables de entorno al arrancar
+// Lee y valiad las variables de entorno al arrancar
 require('dotenv').config({ quiet: true });
 const { z } = require('zod');
 
@@ -6,8 +6,26 @@ const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(4000),
   MONGODB_URI: z.string().min(1, 'MONGODB_URI es obligatoria'),
-  // Origenes (urls del frontend) que pueden llamar a la API
+  // Origenes (URLs del frontend) que pueden llamar a la API, separados por coma
   CORS_ORIGINS: z.string().default('http://localhost:3000'),
+
+  // --- Autenticacion
+  JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET debe tener al menos 32 caracteres'),
+  JWT_ACCESS_EXPIRES: z.string().default('15m'),
+  REFRESH_TOKEN_DAYS: z.coerce.number().int().positive().default(7),
+  // URL del frontend (para los enlaces de los correos) y URL publica de esta API
+  FRONTEND_URL: z.string().url().default('http://localhost:3000'),
+  API_PUBLIC_URL: z.string().url().default('http://localhost:4000'),
+
+  // --- Correo ---
+  // console = solo muestra el correo en la terminal; ses = lo envia de verdad con Amazon SES
+  MAIL_PROVIDER: z.enum(['console', 'ses']).default('console'),
+  MAIL_FROM: z.string().optional(),
+  AWS_REGION: z.string().default('us-east-2'),
+
+  // --- Google OAuth 2.0 ---
+  GOOGLE_CLIENT_ID: z.string().optional(),
+  GOOGLE_CLIENT_SECRET: z.string().optional(),
 });
 
 const parsed = schema.safeParse(process.env);
@@ -20,5 +38,6 @@ if (!parsed.success) {
 const env = parsed.data;
 env.CORS_ORIGINS = env.CORS_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean);
 env.isProduction = env.NODE_ENV === 'production';
+env.isTest = env.NODE_ENV === 'test';
 
 module.exports = env;

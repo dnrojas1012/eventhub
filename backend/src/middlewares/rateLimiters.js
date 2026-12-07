@@ -1,5 +1,6 @@
-// Rate limiting: limita cuantas peticiones puede hacer una misma IP en un tiempo
+// Rate limiting
 const { rateLimit } = require('express-rate-limit');
+const env = require('../config/env');
 
 const tooMany = (req, res) => res.status(429).json({
   error: { code: 'TOO_MANY_REQUESTS', message: 'Demasiadas solicitudes. Intente de nuevo más tarde.' },
@@ -14,13 +15,13 @@ const apiLimiter = rateLimit({
   handler: tooMany,
 });
 
-// Limite estricto para login, registro y recuperacion de contraseña
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 10,
   standardHeaders: 'draft-8',
   legacyHeaders: false,
   handler: tooMany,
+  skip: () => env.isTest,
 });
 
 module.exports = { apiLimiter, authLimiter };
