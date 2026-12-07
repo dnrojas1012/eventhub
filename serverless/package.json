@@ -2,16 +2,21 @@
   "name": "eventhub-serverless",
   "version": "1.0.0",
   "private": true,
-  "description": "Funciones serverless de EventHub (AWS Lambda + API Gateway + S3 + EventBridge Scheduler + SES)",
+  "description": "Funciones serverless de EventHub: reporte PDF (API Gateway + Lambda + S3), cron diario y recordatorios (EventBridge Scheduler + SES)",
   "scripts": {
     "deploy": "serverless deploy",
-    "logs:cron": "serverless logs -f scheduledReport --startTime 30m",
+    "invoke:daily": "serverless invoke -f scheduledReport",
+    "invoke:reminders": "serverless invoke -f eventReminders",
+    "logs:cron": "serverless logs -f scheduledReport --startTime 1d",
+    "logs:reminders": "serverless logs -f eventReminders --startTime 3h",
+    "logs:report": "serverless logs -f generateReport --startTime 1h",
     "remove": "serverless remove"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1183.0",
     "@aws-sdk/client-sesv2": "3.1183.0",
     "@aws-sdk/s3-request-presigner": "3.1183.0",
+    "mongodb": "7.9.1",
     "pdf-lib": "1.17.1"
   },
   "devDependencies": {
