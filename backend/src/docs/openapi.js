@@ -1,5 +1,4 @@
-// Documentación OpenAPI 3 de la API. Se muestra con Swagger UI en /api/docs.
-// Cada etapa agrega aquí sus endpoints.
+// Documentación OpenAPI 3 de la API
 const json = (example) => ({ content: { 'application/json': { example } } });
 const body = (example) => ({ required: true, ...json(example) });
 // Respuesta de error con su propio ejemplo (código corto + mensaje)
@@ -52,6 +51,19 @@ const eventBody = body({
 const eventOk = (description) => ({ description, ...json({ data: eventExample }) });
 const forbiddenOwner = err('No es el organizador del evento ni ADMIN', 'FORBIDDEN');
 
+const reservationExample = {
+  id: '6750f0c2a1b2c3d4e5f60740',
+  status: 'CONFIRMED',
+  event: { id: '6750f0c2a1b2c3d4e5f60730', title: 'Concierto de fin de año', startDate: '2026-12-20T01:00:00.000Z', location: { venue: 'Parque Central', city: 'Ciudad Quesada' }, status: 'PUBLISHED' },
+  user: { id: '6750f0c2a1b2c3d4e5f60718', name: 'Ana Pérez', email: 'ana@correo.com' },
+  createdAt: '2026-12-07T15:00:00.000Z',
+};
+const reservationFilters = [
+  q('page', 'Página', { type: 'integer', default: 1 }),
+  q('limit', 'Resultados por página', { type: 'integer', default: 10 }),
+  q('status', 'Estado', { type: 'string', enum: ['CONFIRMED', 'CANCELLED'] }),
+];
+
 const userExample = { id: '6750f0c2a1b2c3d4e5f60718', name: 'Ana Pérez', email: 'ana@correo.com', role: 'ATTENDEE', isActive: true, emailVerified: true, createdAt: '2026-12-07T15:00:00.000Z', updatedAt: '2026-12-07T15:00:00.000Z' };
 const session = { 200: { description: 'Sesión iniciada. El refresh token llega en la cookie httpOnly eh_refresh.', ...json({ data: { user: userExample, accessToken: 'eyJhbGciOiJIUzI1NiIs...' } }) } };
 
@@ -64,7 +76,7 @@ module.exports = {
       + 'Para probar rutas protegidas: haga login, copie el accessToken y péguelo en el botón "Authorize".',
   },
   servers: [{ url: '/api' }],
-  tags: [{ name: 'Sistema' }, { name: 'Autenticación' }, { name: 'Usuarios (ADMIN)' }, { name: 'Categorías' }, { name: 'Eventos' }],
+  tags: [{ name: 'Sistema' }, { name: 'Autenticación' }, { name: 'Usuarios (ADMIN)' }, { name: 'Categorías' }, { name: 'Eventos' }, { name: 'Reservaciones' }],
   components: {
     securitySchemes: {
       bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
@@ -359,6 +371,63 @@ module.exports = {
         parameters: idPath,
         requestBody: body({ reason: 'Pronóstico de tormenta' }),
         responses: { 200: eventOk('Evento cancelado'), 403: forbiddenOwner, 409: err('Ya estaba cancelado o ya finalizó', 'CONFLICT') },
+      },
+    },
+
+    // ---------- Etapa 5: reservaciones ----------
+    '/events/{id}/reservations': {
+      get: {
+        tags: ['Reservaciones'],
+        summary: 'Quiénes reservaron un evento (organizador del evento o ADMIN)',
+        security: bearer,
+        parameters: [...idPath, ...reservationFilters],
+        responses: { 200: { description: 'Lista paginada', ...json({ data: [reservationExample], meta: { page: 1, limit: 10, total: 1, totalPages: 1 } }) }, 403: forbiddenOwner },
+      },
+    },
+    '/reservations': {
+      post: {
+        tags: ['Reservaciones'],
+        summary: 'Reservar 1 espacio (ATTENDEE). Transacción + resta atómica: sin sobreventa.',
+        security: bearer,
+        requestBody: body({ eventId: 'PEGUE_AQUI_EL_ID_DEL_EVENTO' }),
+        responses: {
+          201: { description: 'Reservación confirmada (se envía correo)', ...json({ data: reservationExample }) },
+          403: err('Solo un ATTENDEE puede reservar', 'FORBIDDEN'),
+          404: err('El evento no existe o no está publicado', 'NOT_FOUND'),
+          409: err('Sin espacios (SOLD_OUT), ya tiene una reservación (ALREADY_RESERVED), evento cancelado o finalizado', 'SOLD_OUT'),
+        },
+      },
+    },
+    '/reservations/me': {
+      get: {
+        tags: ['Reservaciones'],
+        summary: 'Mi historial de reservaciones (más reciente primero)',
+        security: bearer,
+        parameters: reservationFilters,
+        responses: { 200: { description: 'Lista paginada', ...json({ data: [reservationExample], meta: { page: 1, limit: 10, total: 1, totalPages: 1 } }) } },
+      },
+    },
+    '/reservations/{id}': {
+      get: {
+        tags: ['Reservaciones'],
+        summary: 'Detalle (dueño, organizador del evento o ADMIN)',
+        security: bearer,
+        parameters: idPath,
+        responses: { 200: { description: 'Reservación', ...json({ data: reservationExample }) }, 404: err('No existe o no es suya', 'NOT_FOUND') },
+      },
+    },
+    '/reservations/{id}/cancel': {
+      post: {
+        tags: ['Reservaciones'],
+        summary: 'Cancelar mi reservación (hasta 24 h antes del inicio). Devuelve el espacio.',
+        security: bearer,
+        parameters: idPath,
+        requestBody: { required: false, ...json({ reason: 'No puedo asistir' }) },
+        responses: {
+          200: { description: 'Cancelada (se envía correo)' },
+          404: err('No existe o no es suya', 'NOT_FOUND'),
+          409: err('Faltan menos de 24 horas o ya estaba cancelada', 'CANCELLATION_WINDOW_CLOSED'),
+        },
       },
     },
   },

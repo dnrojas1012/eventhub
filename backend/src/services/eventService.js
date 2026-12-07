@@ -2,7 +2,12 @@
 const AppError = require('../utils/AppError');
 const eventRepository = require('../repositories/eventRepository');
 const categoryRepository = require('../repositories/categoryRepository');
+const reservationRepository = require('../repositories/reservationRepository');
 const storageService = require('./storageService');
+const mailService = require('./mailService');
+const notify = require('../utils/notify');
+const withTransaction = require('../utils/transaction');
+const { canManageEvent: canManage } = require('../utils/permissions');
 const { getPagination, paginated } = require('../utils/pagination');
 
 // Respuesta al cliente: el JSON del evento + una URL firmada (temporal) para ver la imagen
@@ -10,14 +15,6 @@ async function toDTO(event) {
   const json = event.toJSON();
   json.imageUrl = await storageService.signedUrl(event.imageKey);
   return json;
-}
-
-// ¿Puede este usuario administrar este evento? El ADMIN todos; el ORGANIZER solo los suyos.
-function canManage(user, event) {
-  if (!user) return false;
-  if (user.role === 'ADMIN') return true;
-  const organizerId = event.organizer?._id ?? event.organizer;
-  return organizerId.toString() === user.id;
 }
 
 async function loadManageable(user, id) {
@@ -112,12 +109,22 @@ async function cancelEvent(user, id, reason) {
   const event = await loadManageable(user, id);
   if (event.status === 'CANCELLED') throw AppError.conflict('El evento ya está cancelado');
   if (event.isFinished) throw AppError.conflict('No se puede cancelar un evento que ya finalizó');
-  const updated = await eventRepository.transition(id, ['DRAFT', 'PUBLISHED'], {
-    $set: { status: 'CANCELLED', cancelledAt: new Date(), cancelReason: reason },
+  const cancelledBy = user.role === 'ADMIN' ? 'ADMIN' : 'ORGANIZER';
+
+  // TRANSACCIÓN: el evento y TODAS sus reservaciones se cancelan juntos (o nada)
+  const { updated, attendees } = await withTransaction(async (session) => {
+    const ev = await eventRepository.transition(id, ['DRAFT', 'PUBLISHED'], {
+      $set: { status: 'CANCELLED', cancelledAt: new Date(), cancelReason: reason },
+    }, session);
+    if (!ev) throw AppError.conflict('El evento cambió de estado. Intente de nuevo.');
+    const affected = await reservationRepository.findConfirmedByEvent(id, session);
+    await reservationRepository.cancelAllForEvent(id, { cancelledBy, cancelReason: reason }, session);
+    return { updated: ev, attendees: affected.map((r) => r.user) };
   });
-  if (!updated) throw AppError.conflict('El evento cambió de estado. Intente de nuevo.');
-  // Etapa 5: aquí se cancelan sus reservaciones y se avisa por correo a los asistentes
-  return toDTO(updated);
+
+  // Después de confirmar: avisar a cada asistente (si un correo falla, los demás igual se envían)
+  await Promise.all(attendees.map((u) => notify(() => mailService.sendEventCancelled(u, updated, reason))));
+  return { ...(await toDTO(updated)), cancelledReservations: attendees.length };
 }
 
 async function setImage(user, id, file) {
@@ -130,4 +137,4 @@ async function setImage(user, id, file) {
   return toDTO(updated);
 }
 
-module.exports = { listPublic, listManage, getEvent, createEvent, updateEvent, publishEvent, cancelEvent, setImage, canManage };
+module.exports = { listPublic, listManage, getEvent, createEvent, updateEvent, publishEvent, cancelEvent, setImage };

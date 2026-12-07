@@ -1,5 +1,7 @@
 const { Router } = require('express');
 const c = require('../controllers/eventController');
+const reservationController = require('../controllers/reservationController');
+const reservationValidators = require('../validators/reservationValidators');
 const v = require('../validators/eventValidators');
 const validate = require('../middlewares/validate');
 const authenticate = require('../middlewares/authenticate');
@@ -22,5 +24,7 @@ router.patch('/:id', ...manager, validate(v.update), c.update);
 router.post('/:id/publish', ...manager, validate(v.idParam), c.publish);
 router.post('/:id/cancel', ...manager, validate(v.cancel), c.cancel);
 router.put('/:id/image', ...manager, validate(v.idParam), uploadImage, c.uploadImage);
+// Reservaciones de un evento (RF-03: el organizador "consulta reservaciones")
+router.get('/:id/reservations', ...manager, validate(reservationValidators.listForEvent), reservationController.listForEvent);
 
 module.exports = router;
