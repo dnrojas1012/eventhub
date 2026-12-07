@@ -75,6 +75,8 @@ const ticketExample = {
   createdAt: '2026-12-07T15:00:00.000Z',
 };
 
+const reviewExample = { id: '6750f0c2a1b2c3d4e5f60760', event: '6750f0c2a1b2c3d4e5f60730', user: { id: '6750f0c2a1b2c3d4e5f60718', name: 'Ana Pérez' }, rating: 5, comment: '¡Excelente organización!', status: 'VISIBLE', createdAt: '2026-12-21T15:00:00.000Z' };
+
 const userExample = { id: '6750f0c2a1b2c3d4e5f60718', name: 'Ana Pérez', email: 'ana@correo.com', role: 'ATTENDEE', isActive: true, emailVerified: true, createdAt: '2026-12-07T15:00:00.000Z', updatedAt: '2026-12-07T15:00:00.000Z' };
 const session = { 200: { description: 'Sesión iniciada. El refresh token llega en la cookie httpOnly eh_refresh.', ...json({ data: { user: userExample, accessToken: 'eyJhbGciOiJIUzI1NiIs...' } }) } };
 
@@ -87,7 +89,7 @@ module.exports = {
       + 'Para probar rutas protegidas: haga login, copie el accessToken y péguelo en el botón "Authorize".',
   },
   servers: [{ url: '/api' }],
-  tags: [{ name: 'Sistema' }, { name: 'Autenticación' }, { name: 'Usuarios (ADMIN)' }, { name: 'Categorías' }, { name: 'Eventos' }, { name: 'Reservaciones' }, { name: 'Entradas' }],
+  tags: [{ name: 'Sistema' }, { name: 'Autenticación' }, { name: 'Usuarios (ADMIN)' }, { name: 'Categorías' }, { name: 'Eventos' }, { name: 'Reservaciones' }, { name: 'Entradas' }, { name: 'Reseñas' }],
   components: {
     securitySchemes: {
       bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
@@ -476,6 +478,55 @@ module.exports = {
           403: err('No es el organizador de ese evento', 'FORBIDDEN'),
           409: err('Ya fue utilizada (TICKET_ALREADY_USED), entrada cancelada o evento cancelado', 'TICKET_ALREADY_USED'),
         },
+      },
+    },
+
+    // ---------- Etapa 7: comentarios y calificaciones ----------
+    '/events/{id}/reviews': {
+      get: {
+        tags: ['Reseñas'],
+        summary: 'Reseñas visibles de un evento + promedio (público). El ADMIN puede pedir las ocultas.',
+        parameters: [...idPath, q('page', 'Página', { type: 'integer' }), q('limit', 'Por página', { type: 'integer' }), q('includeHidden', 'Solo ADMIN', { type: 'string', enum: ['true', 'false'] })],
+        responses: { 200: { description: 'Lista paginada con resumen', ...json({ data: [reviewExample], meta: { page: 1, limit: 10, total: 1, totalPages: 1 }, summary: { average: 4.5, count: 2 } }) } },
+      },
+      post: {
+        tags: ['Reseñas'],
+        summary: 'Calificar (1 a 5) y comentar. Solo un ATTENDEE que ASISTIÓ (entrada validada). Una por evento.',
+        security: bearer,
+        parameters: idPath,
+        requestBody: body({ rating: 5, comment: '¡Excelente organización!' }),
+        responses: {
+          201: { description: 'Reseña creada; incluye el nuevo promedio', ...json({ data: { review: reviewExample, summary: { average: 5, count: 1 } } }) },
+          403: err('No asistió al evento (su entrada no fue validada)', 'NOT_ATTENDED'),
+          409: err('Ya calificó este evento', 'ALREADY_REVIEWED'),
+        },
+      },
+    },
+    '/reviews/{id}': {
+      patch: {
+        tags: ['Reseñas'],
+        summary: 'Editar mi reseña',
+        security: bearer,
+        parameters: idPath,
+        requestBody: body({ rating: 4, comment: 'Lo pensé mejor' }),
+        responses: { 200: { description: 'Actualizada' }, 404: err('No existe o no es suya', 'NOT_FOUND'), 409: err('Fue ocultada por un administrador', 'CONFLICT') },
+      },
+      delete: {
+        tags: ['Reseñas'],
+        summary: 'Borrar mi reseña (o cualquiera si es ADMIN)',
+        security: bearer,
+        parameters: idPath,
+        responses: { 204: { description: 'Borrada' }, 404: err('No existe o no es suya', 'NOT_FOUND') },
+      },
+    },
+    '/reviews/{id}/moderation': {
+      patch: {
+        tags: ['Reseñas'],
+        summary: 'Moderación (ADMIN): ocultar o volver a mostrar una reseña. Las ocultas no cuentan en el promedio.',
+        security: bearer,
+        parameters: idPath,
+        requestBody: body({ hidden: true, reason: 'Lenguaje ofensivo' }),
+        responses: { 200: { description: 'Moderada' }, 403: err('No es ADMIN', 'FORBIDDEN') },
       },
     },
   },

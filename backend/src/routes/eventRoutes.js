@@ -2,6 +2,8 @@ const { Router } = require('express');
 const c = require('../controllers/eventController');
 const reservationController = require('../controllers/reservationController');
 const reservationValidators = require('../validators/reservationValidators');
+const reviewController = require('../controllers/reviewController');
+const reviewValidators = require('../validators/reviewValidators');
 const v = require('../validators/eventValidators');
 const validate = require('../middlewares/validate');
 const authenticate = require('../middlewares/authenticate');
@@ -26,5 +28,9 @@ router.post('/:id/cancel', ...manager, validate(v.cancel), c.cancel);
 router.put('/:id/image', ...manager, validate(v.idParam), uploadImage, c.uploadImage);
 // Reservaciones de un evento (RF-03: el organizador "consulta reservaciones")
 router.get('/:id/reservations', ...manager, validate(reservationValidators.listForEvent), reservationController.listForEvent);
+
+// Reseñas del evento: listar es público; crear, solo un ATTENDEE que asistió (se revisa en el servicio)
+router.get('/:id/reviews', optionalAuth, validate(reviewValidators.listForEvent), reviewController.listForEvent);
+router.post('/:id/reviews', authenticate, authorize('ATTENDEE'), validate(reviewValidators.create), reviewController.create);
 
 module.exports = router;
