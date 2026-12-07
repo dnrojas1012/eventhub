@@ -95,4 +95,11 @@ async function listForEvent(user, eventId, query) {
   return paginated(items.map((r) => r.toJSON()), total, pg);
 }
 
-module.exports = { reserve, cancel, listMine, getReservation, listForEvent, CANCEL_HOURS_BEFORE };
+// ADMIN (RF-09): todas las reservaciones del sistema, con filtros
+async function listAll(query) {
+  const pg = getPagination(query);
+  const { items, total } = await reservationRepository.listAll({ status: query.status, event: query.event, ...pg });
+  return paginated(items.map((r) => r.toJSON()), total, pg);
+}
+
+module.exports = { reserve, cancel, listMine, getReservation, listForEvent, listAll, CANCEL_HOURS_BEFORE };

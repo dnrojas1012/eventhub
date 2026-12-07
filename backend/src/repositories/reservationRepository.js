@@ -1,4 +1,4 @@
-// Acceso a datos de reservaciones. Las funciones que reciben "session" corren dentro de una transacción
+// Acceso a datos de reservaciones. Las funciones que reciben "session" corren dentro de una transacción.
 const Reservation = require('../models/Reservation');
 
 const EVENT_FIELDS = 'title startDate endDate location status price organizer imageKey';
@@ -36,6 +36,19 @@ module.exports = {
     if (status) filter.status = status;
     const [items, total] = await Promise.all([
       Reservation.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).populate({ path: 'event', select: EVENT_FIELDS }),
+      Reservation.countDocuments(filter),
+    ]);
+    return { items, total };
+  },
+
+  async listAll({ status, event, skip, limit }) {
+    const filter = {};
+    if (status) filter.status = status;
+    if (event) filter.event = event;
+    const [items, total] = await Promise.all([
+      Reservation.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit)
+        .populate({ path: 'event', select: 'title startDate status' })
+        .populate({ path: 'user', select: 'name email' }),
       Reservation.countDocuments(filter),
     ]);
     return { items, total };

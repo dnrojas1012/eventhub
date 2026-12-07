@@ -14,4 +14,5 @@ module.exports = {
   cancel: { params: z.object({ id: objectId }), body: z.object({ reason: z.string().trim().max(300).optional() }).optional() }, // el motivo es opcional
   listMine: { query: listQuery },
   listForEvent: { params: z.object({ id: objectId }), query: listQuery },
+  listAll: { query: listQuery.extend({ event: objectId.optional() }) },
 };

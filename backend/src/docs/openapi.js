@@ -89,7 +89,7 @@ module.exports = {
       + 'Para probar rutas protegidas: haga login, copie el accessToken y péguelo en el botón "Authorize".',
   },
   servers: [{ url: '/api' }],
-  tags: [{ name: 'Sistema' }, { name: 'Autenticación' }, { name: 'Usuarios (ADMIN)' }, { name: 'Categorías' }, { name: 'Eventos' }, { name: 'Reservaciones' }, { name: 'Entradas' }, { name: 'Reseñas' }],
+  tags: [{ name: 'Sistema' }, { name: 'Autenticación' }, { name: 'Usuarios (ADMIN)' }, { name: 'Categorías' }, { name: 'Eventos' }, { name: 'Reservaciones' }, { name: 'Entradas' }, { name: 'Reseñas' }, { name: 'Dashboards' }],
   components: {
     securitySchemes: {
       bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
@@ -398,6 +398,13 @@ module.exports = {
       },
     },
     '/reservations': {
+      get: {
+        tags: ['Reservaciones'],
+        summary: 'Todas las reservaciones del sistema (ADMIN, RF-09)',
+        security: bearer,
+        parameters: [...reservationFilters, q('event', 'Id del evento')],
+        responses: { 200: { description: 'Lista paginada' }, 403: err('No es ADMIN', 'FORBIDDEN') },
+      },
       post: {
         tags: ['Reservaciones'],
         summary: 'Reservar 1 espacio (ATTENDEE). Transacción + resta atómica: sin sobreventa.',
@@ -527,6 +534,55 @@ module.exports = {
         parameters: idPath,
         requestBody: body({ hidden: true, reason: 'Lenguaje ofensivo' }),
         responses: { 200: { description: 'Moderada' }, 403: err('No es ADMIN', 'FORBIDDEN') },
+      },
+    },
+
+    // ---------- Etapa 8: dashboards ----------
+    '/dashboard/organizer': {
+      get: {
+        tags: ['Dashboards'],
+        summary: 'Dashboard del organizador (RF-08): eventos, activos, reservaciones, espacios, próximos, ocupación',
+        security: bearer,
+        parameters: [q('organizerId', 'Solo ADMIN: ver el de un organizador específico')],
+        responses: {
+          200: {
+            description: 'Estadísticas calculadas con aggregate',
+            ...json({
+              data: {
+                events: { total: 5, byStatus: { DRAFT: 1, PUBLISHED: 3, CANCELLED: 1 }, active: 2 },
+                availableSpots: 26,
+                occupancy: { capacity: 40, taken: 14, pct: 35 },
+                reservations: { CONFIRMED: 4, CANCELLED: 1, ticketsUsed: 0, perDayLast30: [{ date: '2026-12-07', count: 4 }] },
+                upcomingEvents: [{ id: '...', title: 'Concierto', startDate: '2026-12-20T01:00:00.000Z', capacity: 10, availableSpots: 6, occupancyPct: 40 }],
+                rating: { average: 4, count: 3 },
+              },
+            }),
+          },
+          403: err('Un ATTENDEE no tiene dashboard de organizador', 'FORBIDDEN'),
+        },
+      },
+    },
+    '/dashboard/admin': {
+      get: {
+        tags: ['Dashboards'],
+        summary: 'Dashboard administrativo (RF-09): usuarios, eventos, reservaciones, top eventos, categorías, moderación',
+        security: bearer,
+        responses: {
+          200: {
+            description: 'Estadísticas generales',
+            ...json({
+              data: {
+                users: { total: 8, byRole: { ATTENDEE: 5, ORGANIZER: 2, ADMIN: 1 }, inactive: 0 },
+                events: { DRAFT: 1, PUBLISHED: 4, CANCELLED: 1 },
+                reservations: { CONFIRMED: 6, CANCELLED: 1, ticketsUsed: 0, perDayLast30: [] },
+                topEvents: [{ id: '...', title: 'Concierto', reservations: 4, capacity: 10 }],
+                eventsByCategory: [{ category: 'Música', events: 5 }],
+                moderation: { hiddenReviews: 0 },
+              },
+            }),
+          },
+          403: err('No es ADMIN', 'FORBIDDEN'),
+        },
       },
     },
   },
