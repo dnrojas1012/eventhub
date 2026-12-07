@@ -3,12 +3,16 @@ const { Router } = require('express');
 const healthRoutes = require('./healthRoutes');
 const authRoutes = require('./authRoutes');
 const userRoutes = require('./userRoutes');
+const categoryRoutes = require('./categoryRoutes');
+const eventRoutes = require('./eventRoutes');
 
 const router = Router();
 
 router.use('/health', healthRoutes);
 router.use('/auth', authRoutes);
 router.use('/users', userRoutes);
-// Etapa 4: router.use('/categories', categoryRoutes); router.use('/events', eventRoutes);
+router.use('/categories', categoryRoutes);
+router.use('/events', eventRoutes);
+// Etapa 5: router.use('/reservations', reservationRoutes);
 
 module.exports = router;

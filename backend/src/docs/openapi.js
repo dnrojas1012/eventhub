@@ -1,8 +1,57 @@
-
+// Documentación OpenAPI 3 de la API. Se muestra con Swagger UI en /api/docs.
+// Cada etapa agrega aquí sus endpoints.
 const json = (example) => ({ content: { 'application/json': { example } } });
 const body = (example) => ({ required: true, ...json(example) });
-const err = (description) => ({ description, content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } });
+// Respuesta de error con su propio ejemplo (código corto + mensaje)
+const err = (description, code) => ({
+  description,
+  content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' }, example: { error: { code, message: description } } } },
+});
 const bearer = [{ bearerAuth: [] }];
+const categoryExample = { id: '6750f0c2a1b2c3d4e5f60720', name: 'Música', description: 'Conciertos y festivales', isActive: true };
+const eventExample = {
+  id: '6750f0c2a1b2c3d4e5f60730',
+  title: 'Concierto de fin de año',
+  description: 'Concierto al aire libre con bandas locales.',
+  category: { id: categoryExample.id, name: 'Música' },
+  organizer: { id: '6750f0c2a1b2c3d4e5f60718', name: 'Ana Pérez' },
+  location: { venue: 'Parque Central', address: 'Frente a la iglesia', city: 'Ciudad Quesada' },
+  startDate: '2026-12-20T01:00:00.000Z',
+  endDate: '2026-12-20T04:00:00.000Z',
+  capacity: 50,
+  availableSpots: 50,
+  price: 0,
+  status: 'DRAFT',
+  isFinished: false,
+  imageUrl: 'https://eventhub-files-dev-....s3.us-east-2.amazonaws.com/events/.../a1b2.png?X-Amz-Signature=...',
+};
+const idPath = [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }];
+const q = (name, description, schema = { type: 'string' }) => ({ name, in: 'query', description, schema });
+const eventFilters = [
+  q('page', 'Página (desde 1)', { type: 'integer', default: 1 }),
+  q('limit', 'Resultados por página (máx. 100)', { type: 'integer', default: 10 }),
+  q('search', 'Texto en título, descripción, lugar o ciudad'),
+  q('category', 'Id de la categoría'),
+  q('city', 'Ciudad (parcial, sin distinguir mayúsculas)'),
+  q('from', 'Inicio desde (ISO 8601, ej. 2026-12-01T00:00:00-06:00)'),
+  q('to', 'Inicio hasta (ISO 8601)'),
+  q('free', 'Solo gratuitos', { type: 'string', enum: ['true', 'false'] }),
+  q('maxPrice', 'Precio máximo', { type: 'number' }),
+  q('sort', 'Orden', { type: 'string', enum: ['date', '-date', 'price', '-price', 'newest'], default: 'date' }),
+];
+const eventBody = body({
+  title: 'Concierto de fin de año',
+  description: 'Concierto al aire libre con bandas locales.',
+  category: 'PEGUE_AQUI_EL_ID_DE_UNA_CATEGORIA',
+  location: { venue: 'Parque Central', address: 'Frente a la iglesia', city: 'Ciudad Quesada' },
+  startDate: '2026-12-19T19:00:00-06:00',
+  endDate: '2026-12-19T22:00:00-06:00',
+  capacity: 50,
+  price: 0,
+});
+const eventOk = (description) => ({ description, ...json({ data: eventExample }) });
+const forbiddenOwner = err('No es el organizador del evento ni ADMIN', 'FORBIDDEN');
+
 const userExample = { id: '6750f0c2a1b2c3d4e5f60718', name: 'Ana Pérez', email: 'ana@correo.com', role: 'ATTENDEE', isActive: true, emailVerified: true, createdAt: '2026-12-07T15:00:00.000Z', updatedAt: '2026-12-07T15:00:00.000Z' };
 const session = { 200: { description: 'Sesión iniciada. El refresh token llega en la cookie httpOnly eh_refresh.', ...json({ data: { user: userExample, accessToken: 'eyJhbGciOiJIUzI1NiIs...' } }) } };
 
@@ -15,7 +64,7 @@ module.exports = {
       + 'Para probar rutas protegidas: haga login, copie el accessToken y péguelo en el botón "Authorize".',
   },
   servers: [{ url: '/api' }],
-  tags: [{ name: 'Sistema' }, { name: 'Autenticación' }, { name: 'Usuarios (ADMIN)' }],
+  tags: [{ name: 'Sistema' }, { name: 'Autenticación' }, { name: 'Usuarios (ADMIN)' }, { name: 'Categorías' }, { name: 'Eventos' }],
   components: {
     securitySchemes: {
       bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
@@ -56,9 +105,9 @@ module.exports = {
         requestBody: body({ name: 'Ana Pérez', email: 'ana@correo.com', password: 'Clave1234' }),
         responses: {
           201: { description: 'Cuenta creada', ...json({ data: { user: { ...userExample, emailVerified: false } }, message: 'Cuenta creada. Revise su correo para verificarla.' }) },
-          400: err('Datos inválidos (contraseña: 8+ caracteres con mayúscula, minúscula y número)'),
-          409: err('Ya existe una cuenta con ese correo'),
-          429: err('Demasiados intentos'),
+          400: err('Datos inválidos (contraseña: 8+ caracteres con mayúscula, minúscula y número)', 'BAD_REQUEST'),
+          409: err('Ya existe una cuenta con ese correo', 'CONFLICT'),
+          429: err('Demasiados intentos', 'TOO_MANY_REQUESTS'),
         },
       },
     },
@@ -67,7 +116,7 @@ module.exports = {
         tags: ['Autenticación'],
         summary: 'Verificar el correo con el token del enlace (vence en 1 h, un solo uso)',
         requestBody: body({ token: '64 caracteres hexadecimales del enlace' }),
-        responses: { 200: { description: 'Correo verificado' }, 400: err('Token inválido, vencido o ya usado') },
+        responses: { 200: { description: 'Correo verificado' }, 400: err('Token inválido, vencido o ya usado', 'BAD_REQUEST') },
       },
     },
     '/auth/resend-verification': {
@@ -85,9 +134,9 @@ module.exports = {
         requestBody: body({ email: 'ana@correo.com', password: 'Clave1234' }),
         responses: {
           ...session,
-          401: err('Correo o contraseña incorrectos'),
-          403: err('Correo sin verificar (EMAIL_NOT_VERIFIED) o cuenta desactivada'),
-          423: err('Cuenta bloqueada 15 minutos tras 5 intentos fallidos (ACCOUNT_LOCKED)'),
+          401: err('Correo o contraseña incorrectos', 'UNAUTHORIZED'),
+          403: err('Correo sin verificar (EMAIL_NOT_VERIFIED) o cuenta desactivada', 'EMAIL_NOT_VERIFIED'),
+          423: err('Cuenta bloqueada 15 minutos tras 5 intentos fallidos (ACCOUNT_LOCKED)', 'ACCOUNT_LOCKED'),
         },
       },
     },
@@ -95,7 +144,7 @@ module.exports = {
       post: {
         tags: ['Autenticación'],
         summary: 'Renovar el access token usando la cookie eh_refresh (rota el refresh token)',
-        responses: { ...session, 401: err('Sin sesión, sesión vencida o token reutilizado (se cierran todas las sesiones)') },
+        responses: { ...session, 401: err('Sin sesión, sesión vencida o token reutilizado (se cierran todas las sesiones)', 'UNAUTHORIZED') },
       },
     },
     '/auth/logout': {
@@ -118,7 +167,7 @@ module.exports = {
         tags: ['Autenticación'],
         summary: 'Cambiar la contraseña con el token del correo (un solo uso; cierra todas las sesiones)',
         requestBody: body({ token: '64 caracteres hexadecimales del enlace', password: 'Nueva1234' }),
-        responses: { 200: { description: 'Contraseña actualizada' }, 400: err('Token inválido, vencido o ya usado') },
+        responses: { 200: { description: 'Contraseña actualizada' }, 400: err('Token inválido, vencido o ya usado', 'BAD_REQUEST') },
       },
     },
     '/auth/me': {
@@ -126,14 +175,14 @@ module.exports = {
         tags: ['Autenticación'],
         summary: 'Datos del usuario autenticado',
         security: bearer,
-        responses: { 200: { description: 'Usuario actual', ...json({ data: userExample }) }, 401: err('Sin token o token inválido') },
+        responses: { 200: { description: 'Usuario actual', ...json({ data: userExample }) }, 401: err('Sin token o token inválido', 'UNAUTHORIZED') },
       },
     },
     '/auth/google': {
       get: {
         tags: ['Autenticación'],
         summary: 'Iniciar sesión con Google (redirige a Google; abrir en el navegador, no en Swagger)',
-        responses: { 302: { description: 'Redirección a Google' }, 503: err('Google no está configurado') },
+        responses: { 302: { description: 'Redirección a Google' }, 503: err('Google no está configurado', 'GOOGLE_NOT_CONFIGURED') },
       },
     },
     '/auth/google/callback': {
@@ -144,7 +193,7 @@ module.exports = {
           { name: 'code', in: 'query', required: true, schema: { type: 'string' } },
           { name: 'state', in: 'query', required: true, schema: { type: 'string' } },
         ],
-        responses: { 302: { description: 'Redirección a FRONTEND_URL/auth/google-callback' }, 400: err('state inválido (protección CSRF)') },
+        responses: { 302: { description: 'Redirección a FRONTEND_URL/auth/google-callback' }, 400: err('state inválido (protección CSRF)', 'BAD_REQUEST') },
       },
     },
 
@@ -162,8 +211,8 @@ module.exports = {
         ],
         responses: {
           200: { description: 'Lista paginada', ...json({ data: [userExample], meta: { page: 1, limit: 10, total: 1, totalPages: 1 } }) },
-          401: err('Sin token'),
-          403: err('No es ADMIN'),
+          401: err('Sin token', 'UNAUTHORIZED'),
+          403: err('No es ADMIN', 'FORBIDDEN'),
         },
       },
     },
@@ -174,7 +223,7 @@ module.exports = {
         security: bearer,
         parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
         requestBody: body({ role: 'ORGANIZER' }),
-        responses: { 200: { description: 'Rol actualizado' }, 400: err('Rol inválido o intenta cambiar su propio rol'), 403: err('No es ADMIN'), 404: err('Usuario no encontrado') },
+        responses: { 200: { description: 'Rol actualizado' }, 400: err('Rol inválido o intenta cambiar su propio rol', 'BAD_REQUEST'), 403: err('No es ADMIN', 'FORBIDDEN'), 404: err('Usuario no encontrado', 'NOT_FOUND') },
       },
     },
     '/users/{id}/status': {
@@ -184,7 +233,132 @@ module.exports = {
         security: bearer,
         parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
         requestBody: body({ isActive: false }),
-        responses: { 200: { description: 'Estado actualizado' }, 400: err('Intenta desactivarse a sí mismo'), 403: err('No es ADMIN'), 404: err('Usuario no encontrado') },
+        responses: { 200: { description: 'Estado actualizado' }, 400: err('Intenta desactivarse a sí mismo', 'BAD_REQUEST'), 403: err('No es ADMIN', 'FORBIDDEN'), 404: err('Usuario no encontrado', 'NOT_FOUND') },
+      },
+    },
+
+    // ---------- Etapa 4: categorías ----------
+    '/categories': {
+      get: {
+        tags: ['Categorías'],
+        summary: 'Listar categorías activas (público). El ADMIN puede pedir también las inactivas.',
+        parameters: [q('includeInactive', 'Solo para ADMIN', { type: 'string', enum: ['true', 'false'] })],
+        responses: { 200: { description: 'Lista de categorías', ...json({ data: [categoryExample] }) } },
+      },
+      post: {
+        tags: ['Categorías'],
+        summary: 'Crear categoría (ADMIN)',
+        security: bearer,
+        requestBody: body({ name: 'Música', description: 'Conciertos y festivales' }),
+        responses: {
+          201: { description: 'Categoría creada', ...json({ data: categoryExample }) },
+          403: err('No es ADMIN', 'FORBIDDEN'),
+          409: err('Ya existe una categoría con ese nombre (sin importar mayúsculas ni tildes)', 'CONFLICT'),
+        },
+      },
+    },
+    '/categories/{id}': {
+      patch: {
+        tags: ['Categorías'],
+        summary: 'Editar o desactivar una categoría (ADMIN)',
+        security: bearer,
+        parameters: idPath,
+        requestBody: body({ isActive: false }),
+        responses: { 200: { description: 'Categoría actualizada' }, 404: err('Categoría no encontrada', 'NOT_FOUND') },
+      },
+      delete: {
+        tags: ['Categorías'],
+        summary: 'Borrar una categoría sin eventos (ADMIN)',
+        security: bearer,
+        parameters: idPath,
+        responses: { 204: { description: 'Borrada' }, 409: err('La categoría tiene eventos: desactívela en lugar de borrarla', 'CONFLICT') },
+      },
+    },
+
+    // ---------- Etapa 4: eventos ----------
+    '/events': {
+      get: {
+        tags: ['Eventos'],
+        summary: 'Catálogo público: eventos publicados y próximos, con búsqueda, filtros y paginación',
+        parameters: [...eventFilters, q('includePast', 'Incluir los que ya terminaron', { type: 'string', enum: ['true', 'false'] })],
+        responses: { 200: { description: 'Lista paginada', ...json({ data: [{ ...eventExample, status: 'PUBLISHED' }], meta: { page: 1, limit: 10, total: 1, totalPages: 1 } }) } },
+      },
+      post: {
+        tags: ['Eventos'],
+        summary: 'Crear evento (ORGANIZER o ADMIN). Queda en borrador (DRAFT).',
+        security: bearer,
+        requestBody: eventBody,
+        responses: {
+          201: eventOk('Evento creado en borrador'),
+          400: err('Datos inválidos, fecha pasada, fin antes del inicio o categoría inactiva', 'BAD_REQUEST'),
+          403: err('Un ATTENDEE no puede crear eventos', 'FORBIDDEN'),
+        },
+      },
+    },
+    '/events/manage': {
+      get: {
+        tags: ['Eventos'],
+        summary: 'Panel de gestión: el ORGANIZER ve sus eventos (todos los estados); el ADMIN ve todos',
+        security: bearer,
+        parameters: [...eventFilters, q('status', 'Estado', { type: 'string', enum: ['DRAFT', 'PUBLISHED', 'CANCELLED'] }), q('organizer', 'Id del organizador (solo ADMIN)')],
+        responses: { 200: { description: 'Lista paginada' }, 403: err('Un ATTENDEE no tiene panel de gestión', 'FORBIDDEN') },
+      },
+    },
+    '/events/{id}': {
+      get: {
+        tags: ['Eventos'],
+        summary: 'Detalle de un evento. Un borrador solo lo ve su organizador o un ADMIN.',
+        parameters: idPath,
+        responses: { 200: eventOk('Detalle del evento'), 404: err('No existe o es un borrador ajeno', 'NOT_FOUND') },
+      },
+      patch: {
+        tags: ['Eventos'],
+        summary: 'Editar un evento propio (o cualquiera si es ADMIN). Se puede enviar solo lo que cambia.',
+        security: bearer,
+        parameters: idPath,
+        requestBody: body({ title: 'Concierto navideño', capacity: 80, location: { city: 'Florencia' } }),
+        responses: {
+          200: eventOk('Evento actualizado'),
+          403: forbiddenOwner,
+          409: err('Evento cancelado o finalizado, o capacidad menor que lo ya reservado', 'CONFLICT'),
+        },
+      },
+    },
+    '/events/{id}/image': {
+      put: {
+        tags: ['Eventos'],
+        summary: 'Subir o reemplazar la imagen (JPG, PNG o WebP, máx. 2 MB). Se guarda en S3 privado.',
+        security: bearer,
+        parameters: idPath,
+        requestBody: {
+          required: true,
+          content: { 'multipart/form-data': { schema: { type: 'object', required: ['image'], properties: { image: { type: 'string', format: 'binary' } } } } },
+        },
+        responses: {
+          200: eventOk('Imagen guardada; imageUrl es una URL firmada que vence'),
+          400: err('No es una imagen válida o supera 2 MB', 'INVALID_FILE_TYPE'),
+          403: forbiddenOwner,
+          503: err('S3 no está configurado', 'STORAGE_NOT_CONFIGURED'),
+        },
+      },
+    },
+    '/events/{id}/publish': {
+      post: {
+        tags: ['Eventos'],
+        summary: 'Publicar un borrador (debe tener imagen y fecha futura)',
+        security: bearer,
+        parameters: idPath,
+        responses: { 200: eventOk('Evento publicado'), 400: err('Falta la imagen', 'BAD_REQUEST'), 403: forbiddenOwner, 409: err('No está en borrador o su fecha ya pasó', 'CONFLICT') },
+      },
+    },
+    '/events/{id}/cancel': {
+      post: {
+        tags: ['Eventos'],
+        summary: 'Cancelar un evento (con motivo)',
+        security: bearer,
+        parameters: idPath,
+        requestBody: body({ reason: 'Pronóstico de tormenta' }),
+        responses: { 200: eventOk('Evento cancelado'), 403: forbiddenOwner, 409: err('Ya estaba cancelado o ya finalizó', 'CONFLICT') },
       },
     },
   },
