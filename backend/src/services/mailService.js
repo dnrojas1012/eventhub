@@ -1,4 +1,4 @@
-// Envio de correos
+// Envío de correos
 const { SESv2Client, SendEmailCommand } = require('@aws-sdk/client-sesv2');
 const env = require('../config/env');
 
@@ -29,9 +29,28 @@ const layout = (title, body) => `
   </div>`;
 const button = (url, text) => `<p><a href="${url}" style="background:#1e3a8a;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none">${text}</a></p><p style="font-size:12px">O copie este enlace: ${url}</p>`;
 
+// Fecha legible en hora de Costa Rica
+const fecha = (d) => new Date(d).toLocaleString('es-CR', { timeZone: 'America/Costa_Rica', dateStyle: 'full', timeStyle: 'short' });
+const eventInfo = (ev) => `<p><b>${ev.title}</b><br>${fecha(ev.startDate)}<br>${ev.location.venue}, ${ev.location.city}</p>`;
+
 module.exports = {
   outbox,
   sendMail,
+  sendReservationConfirmed: (user, event, reservation) => sendMail({
+    to: user.email,
+    subject: `EventHub: reservación confirmada - ${event.title}`,
+    html: layout(`Hola, ${user.name}`, `<p>Su reservación quedó confirmada.</p>${eventInfo(event)}<p>Número de reservación: ${reservation.id}</p><p>Puede cancelarla hasta 24 horas antes del inicio.</p>`),
+  }),
+  sendReservationCancelled: (user, event) => sendMail({
+    to: user.email,
+    subject: `EventHub: reservación cancelada - ${event.title}`,
+    html: layout(`Hola, ${user.name}`, `<p>Su reservación fue cancelada y el espacio quedó libre para otra persona.</p>${eventInfo(event)}`),
+  }),
+  sendEventCancelled: (user, event, reason) => sendMail({
+    to: user.email,
+    subject: `EventHub: evento cancelado - ${event.title}`,
+    html: layout(`Hola, ${user.name}`, `<p>Lamentamos informarle que el organizador canceló este evento. Su reservación quedó cancelada.</p>${eventInfo(event)}<p>Motivo: ${reason}</p>`),
+  }),
   sendVerificationEmail: (user, token) => sendMail({
     to: user.email,
     subject: 'EventHub: verifique su correo',

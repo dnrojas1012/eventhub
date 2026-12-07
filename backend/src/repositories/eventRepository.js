@@ -1,4 +1,4 @@
-// Acceso a datos de eventos
+// Acceso a datos de eventos. Única capa que consulta la colección events
 const Event = require('../models/Event');
 
 const POPULATE = [
@@ -55,6 +55,8 @@ module.exports = {
 
   updateById: (id, update) => Event.findByIdAndUpdate(id, update, { returnDocument: 'after', runValidators: true }).populate(POPULATE),
 
+  // Cambia la capacidad de forma ATÓMICA: si mientras tanto alguien reservó, la condición
+  // sobre "capacity" y "availableSpots" falla y no se pisa el dato (devuelve null).
   changeCapacity: (id, oldCapacity, newCapacity) => {
     const delta = newCapacity - oldCapacity;
     return Event.findOneAndUpdate(
@@ -65,9 +67,25 @@ module.exports = {
   },
 
   // Cambio de estado condicionado al estado actual (evita publicar dos veces o cancelar un cancelado)
-  transition: (id, fromStatuses, update) => Event.findOneAndUpdate(
+  transition: (id, fromStatuses, update, session) => Event.findOneAndUpdate(
     { _id: id, status: { $in: fromStatuses } },
     update,
-    { returnDocument: 'after' },
+    { returnDocument: 'after', session },
   ).populate(POPULATE),
+
+  // CORAZÓN DE LA CONCURRENCIA: resta 1 espacio SOLO si el evento está publicado,
+  // no ha terminado y queda al menos 1 espacio. MongoDB hace la verificación y la resta en una
+  // sola operación atómica sobre el documento: dos personas no pueden tomar el último espacio.
+  takeSpot: (id, session) => Event.findOneAndUpdate(
+    { _id: id, status: 'PUBLISHED', endDate: { $gt: new Date() }, availableSpots: { $gte: 1 } },
+    { $inc: { availableSpots: -1 } },
+    { returnDocument: 'after', session },
+  ),
+
+  // Devuelve el espacio al cancelar (no si el evento está cancelado: ya no importa el cupo)
+  releaseSpot: (id, session) => Event.updateOne(
+    { _id: id, status: { $ne: 'CANCELLED' }, $expr: { $lt: ['$availableSpots', '$capacity'] } },
+    { $inc: { availableSpots: 1 } },
+    { session },
+  ),
 };
