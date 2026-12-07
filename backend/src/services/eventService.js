@@ -1,8 +1,9 @@
-// Reglas de negocio de eventos
+// Reglas de negocio de eventos (RF-04). No conoce req ni res.
 const AppError = require('../utils/AppError');
 const eventRepository = require('../repositories/eventRepository');
 const categoryRepository = require('../repositories/categoryRepository');
 const reservationRepository = require('../repositories/reservationRepository');
+const ticketRepository = require('../repositories/ticketRepository');
 const storageService = require('./storageService');
 const mailService = require('./mailService');
 const notify = require('../utils/notify');
@@ -111,7 +112,7 @@ async function cancelEvent(user, id, reason) {
   if (event.isFinished) throw AppError.conflict('No se puede cancelar un evento que ya finalizó');
   const cancelledBy = user.role === 'ADMIN' ? 'ADMIN' : 'ORGANIZER';
 
-  // TRANSACCIÓN: el evento y TODAS sus reservaciones se cancelan juntos (o nada)
+  // TRANSACCIÓN: el evento, TODAS sus reservaciones y sus entradas se cancelan juntos (o nada)
   const { updated, attendees } = await withTransaction(async (session) => {
     const ev = await eventRepository.transition(id, ['DRAFT', 'PUBLISHED'], {
       $set: { status: 'CANCELLED', cancelledAt: new Date(), cancelReason: reason },
@@ -119,6 +120,7 @@ async function cancelEvent(user, id, reason) {
     if (!ev) throw AppError.conflict('El evento cambió de estado. Intente de nuevo.');
     const affected = await reservationRepository.findConfirmedByEvent(id, session);
     await reservationRepository.cancelAllForEvent(id, { cancelledBy, cancelReason: reason }, session);
+    await ticketRepository.cancelAllForEvent(id, session);
     return { updated: ev, attendees: affected.map((r) => r.user) };
   });
 

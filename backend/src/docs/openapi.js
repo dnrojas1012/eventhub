@@ -1,4 +1,5 @@
-// Documentación OpenAPI 3 de la API
+// Documentación OpenAPI 3 de la API. Se muestra con Swagger UI en /api/docs.
+// Cada etapa agrega aquí sus endpoints.
 const json = (example) => ({ content: { 'application/json': { example } } });
 const body = (example) => ({ required: true, ...json(example) });
 // Respuesta de error con su propio ejemplo (código corto + mensaje)
@@ -64,6 +65,16 @@ const reservationFilters = [
   q('status', 'Estado', { type: 'string', enum: ['CONFIRMED', 'CANCELLED'] }),
 ];
 
+const ticketExample = {
+  id: '6750f0c2a1b2c3d4e5f60750',
+  code: 'EH-7K3Q9XPA',
+  status: 'VALID',
+  reservation: '6750f0c2a1b2c3d4e5f60740',
+  event: { id: '6750f0c2a1b2c3d4e5f60730', title: 'Concierto de fin de año', startDate: '2026-12-20T01:00:00.000Z', location: { venue: 'Parque Central', city: 'Ciudad Quesada' } },
+  user: { id: '6750f0c2a1b2c3d4e5f60718', name: 'Ana Pérez', email: 'ana@correo.com' },
+  createdAt: '2026-12-07T15:00:00.000Z',
+};
+
 const userExample = { id: '6750f0c2a1b2c3d4e5f60718', name: 'Ana Pérez', email: 'ana@correo.com', role: 'ATTENDEE', isActive: true, emailVerified: true, createdAt: '2026-12-07T15:00:00.000Z', updatedAt: '2026-12-07T15:00:00.000Z' };
 const session = { 200: { description: 'Sesión iniciada. El refresh token llega en la cookie httpOnly eh_refresh.', ...json({ data: { user: userExample, accessToken: 'eyJhbGciOiJIUzI1NiIs...' } }) } };
 
@@ -76,7 +87,7 @@ module.exports = {
       + 'Para probar rutas protegidas: haga login, copie el accessToken y péguelo en el botón "Authorize".',
   },
   servers: [{ url: '/api' }],
-  tags: [{ name: 'Sistema' }, { name: 'Autenticación' }, { name: 'Usuarios (ADMIN)' }, { name: 'Categorías' }, { name: 'Eventos' }, { name: 'Reservaciones' }],
+  tags: [{ name: 'Sistema' }, { name: 'Autenticación' }, { name: 'Usuarios (ADMIN)' }, { name: 'Categorías' }, { name: 'Eventos' }, { name: 'Reservaciones' }, { name: 'Entradas' }],
   components: {
     securitySchemes: {
       bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
@@ -427,6 +438,43 @@ module.exports = {
           200: { description: 'Cancelada (se envía correo)' },
           404: err('No existe o no es suya', 'NOT_FOUND'),
           409: err('Faltan menos de 24 horas o ya estaba cancelada', 'CANCELLATION_WINDOW_CLOSED'),
+        },
+      },
+    },
+
+    // ---------- Etapa 6: entradas con QR ----------
+    '/tickets/me': {
+      get: {
+        tags: ['Entradas'],
+        summary: 'Mis entradas',
+        security: bearer,
+        parameters: [q('page', 'Página', { type: 'integer' }), q('limit', 'Por página', { type: 'integer' }), q('status', 'Estado', { type: 'string', enum: ['VALID', 'USED', 'CANCELLED'] })],
+        responses: { 200: { description: 'Lista paginada', ...json({ data: [ticketExample], meta: { page: 1, limit: 10, total: 1, totalPages: 1 } }) } },
+      },
+    },
+    '/tickets/{id}': {
+      get: {
+        tags: ['Entradas'],
+        summary: 'Detalle de una entrada. Si es suya y está VALID, incluye el QR (qrImage es una imagen PNG en data URL).',
+        security: bearer,
+        parameters: idPath,
+        responses: {
+          200: { description: 'Entrada', ...json({ data: { ...ticketExample, qrPayload: 'EH1.6750f0c2a1b2c3d4e5f60750.Q3WksUR2...', qrImage: 'data:image/png;base64,iVBORw0KGgo...' } }) },
+          404: err('No existe o no es suya', 'NOT_FOUND'),
+        },
+      },
+    },
+    '/tickets/validate': {
+      post: {
+        tags: ['Entradas'],
+        summary: 'Validar una entrada en el acceso al evento (organizador del evento o ADMIN). La marca como USADA.',
+        security: bearer,
+        requestBody: body({ qr: 'EH1.6750f0c2a1b2c3d4e5f60750.Q3WksUR2...' }),
+        responses: {
+          200: { description: 'Entrada válida: acceso permitido', ...json({ data: { ...ticketExample, status: 'USED', usedAt: '2026-12-20T01:05:00.000Z' }, message: 'Entrada válida. Acceso permitido.' }) },
+          400: err('QR alterado o inventado', 'INVALID_QR'),
+          403: err('No es el organizador de ese evento', 'FORBIDDEN'),
+          409: err('Ya fue utilizada (TICKET_ALREADY_USED), entrada cancelada o evento cancelado', 'TICKET_ALREADY_USED'),
         },
       },
     },

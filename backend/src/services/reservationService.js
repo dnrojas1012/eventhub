@@ -1,7 +1,9 @@
-// Reglas de negocio de reservaciones
+// Reglas de negocio de reservaciones (RF-05).
 const AppError = require('../utils/AppError');
 const withTransaction = require('../utils/transaction');
 const reservationRepository = require('../repositories/reservationRepository');
+const ticketRepository = require('../repositories/ticketRepository');
+const ticketService = require('./ticketService');
 const eventRepository = require('../repositories/eventRepository');
 const mailService = require('./mailService');
 const notify = require('../utils/notify');
@@ -23,13 +25,15 @@ async function explainUnavailable(eventId) {
 
 async function reserve(user, eventId) {
   let reservation;
+  let ticket;
   try {
-    // TRANSACCIÓN: restar el espacio y crear la reservación van juntos
-    reservation = await withTransaction(async (session) => {
+    // TRANSACCIÓN: restar el espacio, crear la reservación y emitir la entrada van juntos.
+    // Si algo falla (ej. ya tenía una reservación), todo se deshace, incluso la resta del espacio.
+    await withTransaction(async (session) => {
       const event = await eventRepository.takeSpot(eventId, session);
       if (!event) throw new NoSpotTaken();
-      return reservationRepository.create({ event: eventId, user: user.id }, session);
-      // Etapa 6: aquí mismo se crea la entrada digital (ticket con QR)
+      reservation = await reservationRepository.create({ event: eventId, user: user.id }, session);
+      ticket = await ticketService.issue({ reservation, session }); // RF-06: cada reservación genera su entrada
     });
   } catch (err) {
     if (err instanceof NoSpotTaken) throw await explainUnavailable(eventId);
@@ -37,8 +41,8 @@ async function reserve(user, eventId) {
     throw err;
   }
   const full = await reservationRepository.findByIdPopulated(reservation.id);
-  await notify(() => mailService.sendReservationConfirmed(full.user, full.event, full));
-  return full.toJSON();
+  await notify(() => mailService.sendReservationConfirmed(full.user, full.event, full, ticket));
+  return { ...full.toJSON(), ticket: { id: ticket.id, code: ticket.code } };
 }
 
 async function cancel(user, reservationId, reason) {
@@ -59,6 +63,7 @@ async function cancel(user, reservationId, reason) {
     const cancelled = await reservationRepository.cancelIfConfirmed(reservationId, { cancelledBy: 'ATTENDEE', cancelReason: reason }, session);
     if (!cancelled) throw AppError.conflict('La reservación ya está cancelada');
     await eventRepository.releaseSpot(event.id, session);
+    await ticketRepository.cancelByReservation(reservationId, session); // la entrada deja de servir
   });
   const full = await reservationRepository.findByIdPopulated(reservationId);
   await notify(() => mailService.sendReservationCancelled(full.user, full.event));

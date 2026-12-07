@@ -1,4 +1,7 @@
-// Envío de correos
+// Envío de correos. Según MAIL_PROVIDER:
+//   ses     -> Amazon SES (correo real; en sandbox solo llega a direcciones verificadas)
+//   console -> lo muestra en la terminal (útil sin credenciales)
+// En las pruebas automáticas NUNCA se envía: se guarda en "outbox" para revisarlo.
 const { SESv2Client, SendEmailCommand } = require('@aws-sdk/client-sesv2');
 const env = require('../config/env');
 
@@ -29,17 +32,17 @@ const layout = (title, body) => `
   </div>`;
 const button = (url, text) => `<p><a href="${url}" style="background:#1e3a8a;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none">${text}</a></p><p style="font-size:12px">O copie este enlace: ${url}</p>`;
 
-// Fecha legible en hora de Costa Rica
+// Fecha legible en hora de Costa Rica, ej. "sábado, 19 de diciembre de 2026, 7:00 p. m."
 const fecha = (d) => new Date(d).toLocaleString('es-CR', { timeZone: 'America/Costa_Rica', dateStyle: 'full', timeStyle: 'short' });
 const eventInfo = (ev) => `<p><b>${ev.title}</b><br>${fecha(ev.startDate)}<br>${ev.location.venue}, ${ev.location.city}</p>`;
 
 module.exports = {
   outbox,
   sendMail,
-  sendReservationConfirmed: (user, event, reservation) => sendMail({
+  sendReservationConfirmed: (user, event, reservation, ticket) => sendMail({
     to: user.email,
     subject: `EventHub: reservación confirmada - ${event.title}`,
-    html: layout(`Hola, ${user.name}`, `<p>Su reservación quedó confirmada.</p>${eventInfo(event)}<p>Número de reservación: ${reservation.id}</p><p>Puede cancelarla hasta 24 horas antes del inicio.</p>`),
+    html: layout(`Hola, ${user.name}`, `<p>Su reservación quedó confirmada.</p>${eventInfo(event)}<p>Número de reservación: ${reservation.id}<br>Entrada: <b>${ticket.code}</b></p>${button(`${env.FRONTEND_URL}/tickets/${ticket.id}`, 'Ver mi entrada con QR')}<p>Puede cancelarla hasta 24 horas antes del inicio.</p>`),
   }),
   sendReservationCancelled: (user, event) => sendMail({
     to: user.email,
