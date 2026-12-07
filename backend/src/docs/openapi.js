@@ -89,7 +89,7 @@ module.exports = {
       + 'Para probar rutas protegidas: haga login, copie el accessToken y péguelo en el botón "Authorize".',
   },
   servers: [{ url: '/api' }],
-  tags: [{ name: 'Sistema' }, { name: 'Autenticación' }, { name: 'Usuarios (ADMIN)' }, { name: 'Categorías' }, { name: 'Eventos' }, { name: 'Reservaciones' }, { name: 'Entradas' }, { name: 'Reseñas' }, { name: 'Dashboards' }],
+  tags: [{ name: 'Sistema' }, { name: 'Autenticación' }, { name: 'Usuarios (ADMIN)' }, { name: 'Categorías' }, { name: 'Eventos' }, { name: 'Reservaciones' }, { name: 'Entradas' }, { name: 'Reseñas' }, { name: 'Dashboards' }, { name: 'Reportes' }],
   components: {
     securitySchemes: {
       bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
@@ -582,6 +582,33 @@ module.exports = {
             }),
           },
           403: err('No es ADMIN', 'FORBIDDEN'),
+        },
+      },
+    },
+
+    // ---------- Etapa 9: reportes PDF (función serverless) ----------
+    '/reports/organizer': {
+      post: {
+        tags: ['Reportes'],
+        summary: 'Genera el reporte PDF del organizador. Lo hace una función Lambda (API Gateway), lo guarda en S3 y devuelve un enlace firmado',
+        security: bearer,
+        requestBody: { required: false, ...json({ organizerId: '6750f0c2a1b2c3d4e5f60719' }) },
+        responses: {
+          201: {
+            description: 'Reporte generado. El enlace vence en 1 hora (el cuerpo puede ir vacío; organizerId solo lo usa un ADMIN)',
+            ...json({
+              data: {
+                organizerId: '6750f0c2a1b2c3d4e5f60719',
+                key: 'reports/organizers/6750f0c2a1b2c3d4e5f60719/report-1765150000000.pdf',
+                url: 'https://eventhub-files-dev-....s3.us-east-2.amazonaws.com/reports/...pdf?X-Amz-Signature=...',
+                expiresInSeconds: 3600,
+                summary: { events: 5, published: 3, confirmed: 4, cancelled: 1, ticketsUsed: 0, occupancyPct: 35 },
+              },
+            }),
+          },
+          403: err('Un ATTENDEE no genera reportes', 'FORBIDDEN'),
+          502: err('La función serverless falló o no respondió', 'REPORT_SERVICE_ERROR'),
+          503: err('Faltan REPORTS_API_URL o REPORTS_API_KEY en el .env', 'REPORTS_NOT_CONFIGURED'),
         },
       },
     },

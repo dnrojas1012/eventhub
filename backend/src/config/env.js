@@ -34,6 +34,13 @@ const schema = z.object({
   // Cuánto dura un enlace firmado para ver una imagen (segundos)
   SIGNED_URL_SECONDS: z.coerce.number().int().positive().default(3600),
 
+  // --- Reportes (Etapa 9): función serverless detrás de API Gateway ---
+  // URL completa que imprime "serverless deploy" (POST .../reports) y la clave interna x-api-key.
+  // Si faltan, pedir un reporte responde 503 (el resto de la API funciona igual)
+  REPORTS_API_URL: z.string().url().optional(),
+  REPORTS_API_KEY: z.string().optional(),
+  REPORTS_TIMEOUT_MS: z.coerce.number().int().positive().default(25000),
+
   // --- Google OAuth 2.0 (opcionales: si faltan, el login con Google responde 503) ---
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),

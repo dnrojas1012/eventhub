@@ -91,6 +91,8 @@ async function updateEvent(user, id, data) {
   // location se actualiza campo por campo para poder cambiar solo la ciudad, por ejemplo
   const set = { ...rest };
   for (const [k, v] of Object.entries(location || {})) set[`location.${k}`] = v;
+  // Si cambia la fecha de inicio, el recordatorio se debe enviar otra vez con la fecha nueva
+  if (data.startDate && data.startDate.getTime() !== event.startDate.getTime()) set.reminderSentAt = null;
   if (Object.keys(set).length) updated = await eventRepository.updateById(id, { $set: set });
   else updated = await eventRepository.findByIdPopulated(id);
   return toDTO(updated);

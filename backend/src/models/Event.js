@@ -30,6 +30,9 @@ const eventSchema = new mongoose.Schema(
     // Promedio de calificaciones (Etapa 7). Se recalcula con aggregate cada vez que cambia una reseña
     ratingAvg: { type: Number, default: 0, min: 0, max: 5 },
     ratingCount: { type: Number, default: 0, min: 0 },
+    // Recordatorio (Etapa 9): lo marca la función serverless al enviarlo, para no repetirlo.
+    // Si el organizador cambia la fecha de inicio, vuelve a null y se enviará de nuevo.
+    reminderSentAt: { type: Date, default: null },
   },
   {
     timestamps: true,
@@ -71,6 +74,7 @@ eventSchema.virtual('isFinished').get(function isFinished() {
 eventSchema.index({ status: 1, startDate: 1 }); // listado público: publicados, ordenados por fecha
 eventSchema.index({ category: 1, status: 1, startDate: 1 }); // filtro por categoría
 eventSchema.index({ organizer: 1, createdAt: -1 }); // "mis eventos" del organizador
+// El índice { status, startDate } también sirve a la búsqueda de recordatorios (publicados que empiezan pronto)
 
 module.exports = mongoose.model('Event', eventSchema);
 module.exports.EVENT_STATUS = EVENT_STATUS;

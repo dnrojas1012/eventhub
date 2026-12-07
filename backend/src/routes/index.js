@@ -9,6 +9,7 @@ const reservationRoutes = require('./reservationRoutes');
 const ticketRoutes = require('./ticketRoutes');
 const reviewRoutes = require('./reviewRoutes');
 const dashboardRoutes = require('./dashboardRoutes');
+const reportRoutes = require('./reportRoutes');
 
 const router = Router();
 
@@ -21,5 +22,6 @@ router.use('/reservations', reservationRoutes);
 router.use('/tickets', ticketRoutes);
 router.use('/reviews', reviewRoutes);
 router.use('/dashboard', dashboardRoutes);
+router.use('/reports', reportRoutes);
 
 module.exports = router;
