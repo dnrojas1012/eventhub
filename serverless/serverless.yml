@@ -1,0 +1,73 @@
+service: eventhub-serverless
+frameworkVersion: '3'
+# Lee las variables MAIL_FROM, MAIL_TO e INTERNAL_API_KEY del archivo .env
+useDotenv: true
+# Serverless 3 no conoce nodejs22.x en su validacion: lo avisa como warning pero despliega bien
+configValidationMode: warn
+
+provider:
+  name: aws
+  runtime: nodejs22.x
+  region: us-east-2
+  stage: dev
+  memorySize: 512
+  timeout: 20
+  environment:
+    REPORTS_BUCKET: ${self:custom.bucketName}
+    MAIL_FROM: ${env:MAIL_FROM}
+    MAIL_TO: ${env:MAIL_TO}
+    INTERNAL_API_KEY: ${env:INTERNAL_API_KEY}
+  iam:
+    role:
+      statements:
+        # La Lambda solo puede leer y escribir dentro de ESTE bucket
+        - Effect: Allow
+          Action: [s3:PutObject, s3:GetObject]
+          Resource: arn:aws:s3:::${self:custom.bucketName}/*
+        # y enviar correos con SES
+        - Effect: Allow
+          Action: [ses:SendEmail]
+          Resource: '*'
+
+custom:
+  # El nombre de un bucket es unico en todo AWS: le agregamos el numero de cuenta
+  bucketName: eventhub-files-${sls:stage}-${aws:accountId}
+
+functions:
+  generateReport:
+    handler: src/generateReport.handler
+    description: Genera un PDF, lo guarda en S3 y devuelve un enlace temporal
+    events:
+      - httpApi:
+          method: POST
+          path: /reports
+
+  scheduledReport:
+    handler: src/scheduledReport.handler
+    description: Tarea programada (cron) que genera un PDF y avisa por correo
+    events:
+      - schedule:
+          method: scheduler
+          rate:
+          - cron(0 23 * * ? *)
+          timezone: America/Costa_Rica
+
+resources:
+  Resources:
+    FilesBucket:
+      Type: AWS::S3::Bucket
+      Properties:
+        BucketName: ${self:custom.bucketName}
+        # Nada es publico: todo se consulta con enlaces firmados que expiran
+        PublicAccessBlockConfiguration:
+          BlockPublicAcls: true
+          BlockPublicPolicy: true
+          IgnorePublicAcls: true
+          RestrictPublicBuckets: true
+        BucketEncryption:
+          ServerSideEncryptionConfiguration:
+            - ServerSideEncryptionByDefault:
+                SSEAlgorithm: AES256
+  Outputs:
+    FilesBucketName:
+      Value: ${self:custom.bucketName}
