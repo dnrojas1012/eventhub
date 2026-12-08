@@ -1,0 +1,73 @@
+# Blueprint de Render (Etapa 11): crea los 2 servicios de EventHub desde este repositorio.
+# - eventhub-utn-api: backend Express (plan gratis). Los secretos (sync: false) se escriben en el panel de Render.
+# - eventhub-utn-web: frontend Nuxt como sitio estático. Reenvía /api/* al backend, así navegador,
+#   frontend y API comparten dominio y la cookie de sesión funciona en todos los navegadores.
+services:
+  - type: web
+    name: eventhub-utn-api
+    runtime: node
+    plan: free
+    region: ohio
+    rootDir: backend
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MAIL_PROVIDER
+        value: ses
+      - key: AWS_REGION
+        value: us-east-2
+      - key: SIGNED_URL_SECONDS
+        value: '3600'
+      - key: JWT_ACCESS_EXPIRES
+        value: 15m
+      - key: REFRESH_TOKEN_DAYS
+        value: '7'
+      # URL pública del frontend (CORS, enlaces de los correos y regreso de Google)
+      - key: FRONTEND_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      # Con el reenvío /api, la API "pública" es el mismo dominio del frontend (Google vuelve ahí)
+      - key: API_PUBLIC_URL
+        sync: false
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_ACCESS_SECRET
+        sync: false
+      - key: TICKET_QR_SECRET
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      - key: S3_BUCKET
+        sync: false
+      - key: AWS_ACCESS_KEY_ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: REPORTS_API_URL
+        sync: false
+      - key: REPORTS_API_KEY
+        sync: false
+
+  - type: web
+    name: eventhub-utn-web
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run generate
+    staticPublishPath: ./.output/public
+    routes:
+      # 1. La API: se reenvía al backend (rewrite = el navegador no se entera, sigue en el mismo dominio)
+      - type: rewrite
+        source: /api/*
+        destination: https://eventhub-utn-api.onrender.com/api/*
+      # 2. Cualquier otra ruta (/events/123, /admin...) la resuelve Nuxt en el navegador
+      - type: rewrite
+        source: /*
+        destination: /index.html
