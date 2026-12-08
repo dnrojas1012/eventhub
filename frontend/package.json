@@ -1,0 +1,21 @@
+{
+  "name": "eventhub-frontend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Frontend de EventHub (Nuxt 4 + Vue 3) en modo SPA",
+  "scripts": {
+    "dev": "nuxt dev",
+    "build": "nuxt build",
+    "generate": "nuxt generate",
+    "preview": "nuxt preview",
+    "postinstall": "nuxt prepare"
+  },
+  "dependencies": {
+    "nuxt": "4.5.2",
+    "qr-scanner": "1.4.2"
+  },
+  "engines": {
+    "node": "24.x"
+  }
+}
